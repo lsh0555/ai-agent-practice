@@ -299,3 +299,42 @@ AI 서비스에서도 실행 관측과 오류 추적이 중요하다는 것을 �
 - Vercel 배포 모드: MOCK 예정
 - Production 배포: 실습 범위 제외
 - 실제 LIVE Trace 및 개발셋 평가: 보충 예정
+
+
+
+## 16. STEP 12 Vercel Preview 배포 결과
+
+- 브랜치: day1-ui
+- 배포 검증 Commit SHA: df4aa24
+- 배포 환경: Preview
+- 배포 상태: Ready
+- 배포 시간: 20초
+
+### Preview 검증 결과
+
+| 검증 항목 | 결과 |
+|---|---|
+| Vercel Preview 배포 | PASS |
+| Health API | PASS |
+| MOCK API | HTTP 200 PASS |
+| 개인화 UI 반영 | PASS |
+| 검색 후보 빈 상태 표시 | PASS |
+| 승인 없는 LIVE 요청 차단 | HTTP 403 PASS |
+| 임베딩 호출 | 0회 |
+| LLM 호출 | 0회 |
+
+### 특이사항
+
+- PowerShell 외부 요청에서 HTTP 401 발생
+- Preview의 /docs 접근 시 HTTP 404 발생
+- 로그인된 브라우저의 UI에서 API 검증 성공
+- LIVE_ENABLED 실제 설정값은 Secret 유형으로 직접 확인 불가
+- 기존 Production 배포 유지
+
+### 남은 보충 실습
+
+- 실제 LIVE LangSmith Trace 검증
+- 실제 답변과 원문 비교
+- 공통 개발셋 기준선 평가
+- LIVE 검색 후보 UI 검증
+- 강의 기준 SHA 일치 여부 확인

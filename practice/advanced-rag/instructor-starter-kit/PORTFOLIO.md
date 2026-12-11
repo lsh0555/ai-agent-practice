@@ -338,3 +338,301 @@ AI 서비스에서도 실행 관측과 오류 추적이 중요하다는 것을 �
 - 공통 개발셋 기준선 평가
 - LIVE 검색 후보 UI 검증
 - 강의 기준 SHA 일치 여부 확인
+
+
+---
+
+# Chapter 02 — LangChain 기초
+
+- 실습 기간: 2026.12.09 ~ 2026.12.11
+- 교육 과정: KANT AX 2기 Advanced RAG
+- 프로젝트: My Safety AI Assistant
+- 작업 브랜치: ch02-lcel-integration
+
+## 1. 학습 목표
+
+- LangChain Message 및 Prompt Template 이해
+- Runnable 및 LCEL 파이프라인 구현
+- Pydantic 기반 구조화 출력 검증
+- 모델 어댑터 및 공통 실행 인터페이스 이해
+- invoke, batch, async, stream 비교
+- 기존 산업안전 RAG 서비스에 LCEL 적용
+- 기존 API 계약 유지 및 회귀 검증
+
+## 2. 실습 환경
+
+| 항목 | 버전 및 결과 |
+|---|---|
+| Python | 3.12.10 |
+| langchain-core | 1.9.0 |
+| pydantic | 2.14.4 |
+| langchain-openai | 1.8.6 |
+| pgvector | 0.8.2 |
+| pip check | PASS |
+
+## 3. 기본 실습 결과
+
+| STEP | 실습 내용 | 결과 |
+|---|---|---|
+| S01 | 환경 확인 | PASS |
+| S02 | Message 확인 | PASS |
+| S03 | Prompt Template 변수 치환 | PASS |
+| S04 | 가상 Chat Model 응답 | PASS |
+| S05 | 단계별 입출력 확인 | PASS |
+| S06 | LCEL 연결 실행 | PASS |
+| S07 | 직접 Python과 LCEL 비교 | PASS |
+| S08 | 구조화 출력 | PASS |
+| S09 | Pydantic 검증 및 실패 사례 | PASS |
+| S10 | 모델 어댑터 교체 | PASS |
+| S11 | invoke 및 batch | PASS |
+| S12 | async 및 stream | PASS |
+| S13 | 자동 테스트 | 23 passed |
+| S14 | 수정 전 서비스 회귀 | 기준 결과 확보 |
+
+### 단계별 자료형
+
+dict → ChatPromptValue → AIMessage → TextAccessor
+
+- isinstance(x, str): True
+- 합성 실제 수량: 8개
+- 합성 필요 수량: 10개
+- 무관한 질문: 근거 부족으로 보류
+- 직접 Python과 LCEL 결과 일치
+
+### 구조화 출력 검증
+
+| 사례 | 형식 검증 | 내용 일치 |
+|---|---|---|
+| 정상 답변 | ACCEPTED | True |
+| 필수 필드 누락 및 자료형 오류 | REJECTED | 검사하지 않음 |
+| 잘못된 수량 99개 | ACCEPTED | False |
+
+형식 검증과 의미 근거 검증은 서로 다른 과정이다.
+
+## 4. 확장 실습 결과
+
+| 구분 | 실습 내용 | 결과 |
+|---|---|---|
+| B0 | 개인 DB 계정 및 스키마 확인 | 주요 항목 확인 |
+| B1 | 근거 포함 LCEL 체인 | PASS |
+| B2 | 실제 모델 구조화 출력 | 정식 LIVE HOLD |
+| B3 | 실행 방식 측정 | PASS |
+| B4 | LangSmith 합성 Trace | 일부 검증 |
+| B5 | 기존 RAG LCEL 연동 | 필수 테스트 6개 PASS |
+| B6 | 회귀 및 배포 검증 | 진행 중 |
+
+### B0. 개인 Supabase 검증
+
+- 개인 계정 및 스키마 일치 확인
+- 기존 청크 3개 확인
+- extensions USAGE: True
+- extensions CREATE: False
+- pgvector 0.8.2
+- 임베딩 벡터 차원 1536
+- 동일 벡터 거리 0.0
+- 기존 데이터 추가, 수정, 삭제 없음
+- 첫 SQL 이전 read_only 설정 증거는 추가 확인 필요
+
+### B1. 근거 포함 LCEL
+
+- 정상 답변 및 FALL-01 출처 반환
+- 검색 후보에 없는 출처 ID 거부
+- 빈 근거일 때 답변 보류
+- 합성 실습 모델 API 호출 0회
+- DB 쓰기 0회
+
+### B2. 실제 모델 구조화 출력
+
+- 환경변수 사전 검증 PASS
+- 별도 실제 모델 구조화 출력 확인 경험 있음
+- 개정 교안의 공식 LIVE 검증 및 usage 기록은 미완료
+- 추가 승인 호출은 HOLD로 기록
+
+### B3. 실행 방식 비교
+
+합성 모델 지연 50ms, 워밍업 2회, 반복 5회.
+
+| 방식 | 중앙값(ms) | 최솟값(ms) | 최댓값(ms) |
+|---|---:|---:|---:|
+| invoke x3 | 154.54 | 153.74 | 154.72 |
+| batch | 106.72 | 105.87 | 107.99 |
+| async x3 | 62.49 | 60.48 | 66.26 |
+
+- stream 첫 조각 중앙값: 52.23ms
+- stream 전체 중앙값: 65.55ms
+- stream 조각 수: 2개
+- 모든 결과 일치 확인
+
+합성 모델 지연 0ms 조건에서도 결과 일치를 확인하였다.
+
+| 방식 | 중앙값(ms) | 최솟값(ms) | 최댓값(ms) |
+|---|---:|---:|---:|
+| invoke x3 | 1.34 | 1.30 | 1.47 |
+| batch | 3.56 | 3.22 | 4.00 |
+| async x3 | 3.80 | 3.57 | 4.65 |
+
+- stream 첫 조각 중앙값: 0.63ms
+- stream 전체 중앙값: 0.67ms
+
+외부 호출 대기 시간이 있을 때 동시 실행의 이점을 확인하였다.
+합성 지연 결과이며 실제 LLM의 성능이나 비용을 의미하지 않는다.
+
+### B4. LangSmith Trace
+
+- 합성 Runnable 추적 실행 확인
+- 합성 모델 하위 단계 확인
+- prompt 및 parser 하위 단계 전체 확인은 미완료
+- 실습 종료 후 추적 환경변수 OFF 확인
+
+## 5. B5 — 기존 RAG에 LCEL 연결
+
+### 변경 전
+
+query → LangGraph → route → retrieve → specialist
+
+### 변경 후
+
+query → route → retrieve → LCEL → 출처 검증 → JSON 응답
+
+LCEL 구성:
+
+RunnableLambda | ChatPromptTemplate | Chat Model | PydanticOutputParser
+
+### 주요 구현 사항
+
+- chains/rag_chain.py 분리
+- RagAnswer Pydantic 스키마 적용
+- 기존 시스템 프롬프트 유지 및 출력 지시 보완
+- 검색 후보에 없는 출처 ID 거부
+- 중복 출처 및 본문 인용 불일치 차단
+- 기존 LangGraph 질의응답 분기를 일반 Python으로 변경
+- 기존 개인 DB 검색 및 REST 검색 유지
+- 기존 LIVE 인증, 호출 한도, 시간 제한 유지
+- 자동 재시도 0회 유지
+- 모델 원본 응답 및 usage 집계 유지
+- Documents, Agent, MCP, CRUD 코드 유지
+
+### API 응답 계약
+
+기존 필드 유지:
+
+- mode
+- route
+- answer
+- sources
+- usage
+
+추가 필드:
+
+- citation_ids: 실제 답변에 사용한 출처 ID
+- abstained: 답변 보류 여부
+
+기존 sources는 검색 후보 목록으로 유지하였다.
+
+### 필수 통합 테스트
+
+| 항목 | 결과 |
+|---|---|
+| 정상 답변 및 출처 반환 | PASS |
+| 검색 후보에 없는 출처 거부 | PASS |
+| 빈 근거일 때 모델 호출 차단 | PASS |
+| 개인 계정 및 스키마 불일치 조건에서 요청 차단 | PASS |
+| LIVE 요청 한도 초과 차단 | PASS |
+| 모델 실패 시 재시도 없음 | PASS |
+
+실행 결과: 6 passed in 5.25s
+
+가상 HTTP 응답과 네트워크 차단 환경을 사용하였다.
+실제 개인 DB 연결을 통한 신규 LCEL LIVE 검증은 미실행이다.
+계정 및 스키마 불일치의 정확한 차단 원인과
+실제 답변의 의미 근거 대조는 추가 검증이 필요하다.
+
+## 6. B6 — 최종 회귀 검증
+
+### 자동 테스트
+
+| 항목 | 수정 전 S14 | 수정 후 B6 |
+|---|---:|---:|
+| 기존 자동 테스트 | 350 | 350 |
+| 신규 LCEL 테스트 | 0 | 6 |
+| 전체 통과 | 350 | 356 |
+| 실패 | 0 | 0 |
+
+- pip check: No broken requirements found.
+- 최종 실행 결과: 356 passed in 20.57s
+- 기존 REST 회귀 테스트 환경 사용
+- 개인 DB 접속용 로컬 스크립트 3개 제외
+
+### 로컬 MOCK 검증
+
+- 서버 실행 포트: 8001
+- TestClient Health: PASS
+- TestClient regulation: PASS
+- TestClient prevention: PASS
+- 실제 로컬 HTTP prevention: PASS
+- 실제 로컬 HTTP health 및 regulation 출력 증거 추가 확인 필요
+- sources: 빈 목록
+- citation_ids: 빈 목록
+- abstained: True
+- embedding_calls: 0
+- llm_calls: 0
+
+### Vercel Preview
+
+- 수정 전 Preview Ready 및 UI 확인
+- 수정 전 커밋: 7f21cd6
+- 수정 전 Health 및 MOCK 두 분기 확인
+- 수정 후 Preview 검증: NOT_RUN
+- Production 변경 없음
+
+## 7. 문제 해결 기록
+
+### 전체 코드 교체 중 API 경로 누락
+
+- 증상: /api/query HTTP 404
+- 원인: 전체 교체 코드 일부 누락
+- 해결: 원본 백업 복구 후 검증된 부분 변경 적용
+- 결과: 기존 API 경로 복구
+
+### PowerShell 한글 인코딩
+
+- 증상: 한글 깨짐 및 U+FEFF 오류
+- 해결: BOM 없는 UTF-8 인코딩 및 유니코드 입력 사용
+
+### 기존 테스트 응답 형식 불일치
+
+- 증상: OutputParserException
+- 원인: 기존 가상 모델이 일반 문자열 반환
+- 해결: 가상 모델 응답을 구조화 JSON으로 변경
+
+### LangGraph 제거 후 회귀 테스트 오류
+
+- 증상: poc.graph AttributeError
+- 해결: 오류 발생 테스트 대상을 route 함수로 변경
+- 기존 HTTP 503 및 민감정보 보호 검증 유지
+
+최종 회귀 테스트 실패 0건 확인.
+
+## 8. 제출 및 남은 검증
+
+- 변경 사항 및 비밀정보 검사: 진행 중
+- GitHub Commit / Push / PR: NOT_RUN
+- 신규 Vercel Preview 확인: NOT_RUN
+- 승인된 실제 LCEL RAG 호출: HOLD
+- 실제 답변과 원문 의미 대조: NOT_RUN
+- LangSmith 하위 단계 전체 확인: 미완료
+
+## 9. 학습 결과
+
+LangChain의 공통 인터페이스를 활용하여 기존 RAG의
+답변 생성 과정을 LCEL 기반 체인으로 변경하였다.
+
+기존 서비스의 API 계약과 검색 기능을 유지하면서
+구조화 출력 및 출처 검증 기능을 추가하였다.
+
+개별 합성 테스트와 전체 회귀 테스트를 통해
+코드 변경으로 인한 오류를 발견하고 해결하였다.
+
+자동 테스트 통과는 정해진 기능 계약의 검증 결과이며,
+실제 모델 답변의 정확성이나 운영 환경의 안전성을
+보장하는 것은 아니다.

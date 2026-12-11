@@ -1,4 +1,4 @@
-﻿import logging
+import logging
 import os
 import re
 import secrets
@@ -10,7 +10,7 @@ from typing import TypedDict
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
-from langgraph.graph import StateGraph, START, END
+from chains.rag_chain import build_rag_chain, validate_sources
 
 log = logging.getLogger("instructor_poc")
 
@@ -56,6 +56,8 @@ class State(TypedDict, total=False):
     evidence: list
     answer: str
     usage: dict
+    citation_ids: list[str]
+    abstained: bool
 
 
 LIVE_TIMEOUT_EMBED_S = 15
@@ -579,6 +581,8 @@ def build_messages(s: State) -> list:
 def specialist(s: State):
     if not s["live"] or not s.get("evidence"):
         return {
+            "citation_ids": [],
+            "abstained": True,
             "answer": (
                 "검증된 근거가 없어 답변을 보류합니다. "
                 "교육용 파일럿입니다."
@@ -605,8 +609,17 @@ def specialist(s: State):
         )
     )
 
-    msg = model.invoke(
-        build_messages(s)
+    messages = build_messages(s)
+    chain = build_rag_chain(model)
+
+    result = chain.invoke({
+        "system": messages[0][1],
+        "payload": json.loads(messages[1][1])
+    })
+
+    msg = result["raw"]
+    parsed = validate_sources(
+        result["parsed"], s["evidence"]
     )
 
     meta = (
@@ -638,7 +651,7 @@ def specialist(s: State):
         or {}
     )
 
-    answer = message_text(msg)
+    answer = parsed.answer
 
     usage = {
         **prior,
@@ -669,33 +682,13 @@ def specialist(s: State):
 
     return {
         "answer": answer,
-        "usage": usage
+        "usage": usage,
+        "citation_ids": parsed.sources,
+        "abstained": parsed.abstained
     }
 
 
-g = StateGraph(State)
 
-g.add_node("route", route)
-g.add_node("retrieve", retrieve)
-g.add_node("regulation", specialist)
-g.add_node("prevention", specialist)
-
-g.add_edge(START, "route")
-g.add_edge("route", "retrieve")
-
-g.add_conditional_edges(
-    "retrieve",
-    lambda s: s["route"],
-    {
-        "regulation": "regulation",
-        "prevention": "prevention"
-    }
-)
-
-g.add_edge("regulation", END)
-g.add_edge("prevention", END)
-
-graph = g.compile()
 
 
 @app.get("/api/health")
@@ -735,15 +728,14 @@ def query(
             )
 
     try:
-        result = graph.invoke(
-            {
-                "question": body.question,
-                "live": body.live
-            },
-            config={
-                "recursion_limit": 8
-            }
-        )
+        result: State = {
+            "question": body.question,
+            "live": body.live
+        }
+
+        result.update(route(result))
+        result.update(retrieve(result))
+        result.update(specialist(result))
 
         evidence = result.get(
             "evidence",
@@ -758,6 +750,8 @@ def query(
             ),
             "route": result["route"],
             "answer": result["answer"],
+            "citation_ids": result.get("citation_ids", []),
+            "abstained": result.get("abstained", False),
             "sources": [
                 {
                     "id": r["id"],

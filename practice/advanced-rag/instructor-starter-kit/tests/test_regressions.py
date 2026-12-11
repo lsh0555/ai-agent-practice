@@ -61,7 +61,7 @@ def _boom(*args, **kwargs):
 
 
 def test_503_is_logged_with_trace_id(monkeypatch, caplog):
-    monkeypatch.setattr(poc.graph, "invoke", _boom)
+    monkeypatch.setattr(poc, "route", _boom)
     with caplog.at_level(logging.ERROR, logger="instructor_poc"):
         r = ask("민감한 원문 질문 텍스트")
     assert r.status_code == 503
@@ -75,7 +75,7 @@ def test_503_is_logged_with_trace_id(monkeypatch, caplog):
 
 
 def test_503_log_does_not_contain_live_token(monkeypatch, caplog):
-    monkeypatch.setattr(poc.graph, "invoke", _boom)
+    monkeypatch.setattr(poc, "route", _boom)
     monkeypatch.setenv("LIVE_ENABLED", "1")
     monkeypatch.setenv("POC_TOKEN", "tok-very-secret-xyz")
     with caplog.at_level(logging.DEBUG):

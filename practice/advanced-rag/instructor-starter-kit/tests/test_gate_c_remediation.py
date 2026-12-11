@@ -200,7 +200,10 @@ def test_r14_legacy_mode_prompt_and_rpc_unchanged(upstream):
     r = live("안전대 점검")
     assert r.status_code == 200 and "materials" not in r.json()
     sent = json.loads(upstream.chat_req[0].content)["messages"]
-    assert sent[0]["content"] == poc.LEGACY_SYSTEM
+    assert sent[0]["content"].startswith(poc.LEGACY_SYSTEM + "\n\n")
+    assert '"answer"' in sent[0]["content"]
+    assert '"sources"' in sent[0]["content"]
+    assert '"abstained"' in sent[0]["content"]
     assert set(json.loads(sent[1]["content"])) == {"role", "question", "evidence"}
     assert len(upstream.rpc_req) == 1 and json.loads(upstream.rpc_req[0].content)["match_count"] == 4
 

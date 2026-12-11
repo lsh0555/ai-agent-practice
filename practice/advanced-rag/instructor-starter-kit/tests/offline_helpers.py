@@ -63,9 +63,20 @@ class Upstream:
             self.chat_req.append(request)
             if self.chat != 200:
                 return httpx.Response(self.chat, json={"error": {"message": "upstream error"}})
+            messages = json.loads(request.content)["messages"]
+            payload = json.loads(messages[-1]["content"])
+            evidence = payload["evidence"]
+            source_id = evidence[0]["id"]
+
+            structured_content = json.dumps({
+                "answer": "\ub2f5\ubcc0 [\ucd9c\ucc98: " + source_id + "]",
+                "sources": [source_id],
+                "abstained": False
+            }, ensure_ascii=False)
+
             return httpx.Response(200, json={"id": "c1", "object": "chat.completion", "created": 0, "model": "test-chat-model",
                                              "choices": [{"index": 0, "finish_reason": self.finish,
-                                                          "message": {"role": "assistant", "content": "답변 [" + CHUNK_PREFIX + ":3:0]"}}],
+                                                          "message": {"role": "assistant", "content": structured_content}}],
                                              "usage": {"prompt_tokens": 1234, "completion_tokens": 56, "total_tokens": 1290,
                                                        "completion_tokens_details": {"reasoning_tokens": 40}}})
         if request.url.host == "db.test" and path.endswith("/rpc/poc_match_chunks"):
